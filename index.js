@@ -216,9 +216,19 @@ async function browser(wantHeaded = false) {
     }
     ctx = await launch();
   }
+  // A browser that goes away takes its context with it: a crash, somebody
+  // quitting it, or the login window being closed, which every later tool
+  // goes on using. `ctx` kept pointing at the dead context, so every tool
+  // answered "Target page, context or browser has been closed" until the
+  // server itself was restarted, and nothing in that message said so.
+  // Forgotten when it closes, the next call starts a browser again and seeds
+  // it from the saved session. Only if it is still the current one: the
+  // switch to a visible window above closes the old context itself.
+  const mine = ctx;
+  mine.on('close', () => { if (ctx === mine) { ctx = null; headed = false; editPage = null; } });
   headed = wantHeaded;
-  await seedFromState(ctx);
-  return ctx;
+  await seedFromState(mine);
+  return mine;
 }
 
 // The "work page": the TaxMe edit tab if open, else the main BE-Login page.

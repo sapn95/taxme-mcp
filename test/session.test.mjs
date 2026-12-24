@@ -149,6 +149,39 @@ describe('a client that disconnects', () => {
   });
 });
 
+describe('a browser that goes away', () => {
+  test('is started again by the next call, with the session that was saved', SLOW, async () => {
+    // The other way round: the browser leaves and the server stays. Chrome
+    // crashes, is quit, or the login window is closed. The server held on to
+    // the dead browser and answered every later call with Playwright's "has
+    // been closed" until somebody restarted it.
+    human(false);   // nobody is there to log in again: the session has to come from the file
+    const state = join(scratch, 'state-gone.json');
+    writeFileSync(state, JSON.stringify({
+      cookies: [{
+        name: 'TAXMESESSION', value: portal.SESSION, domain: '127.0.0.1', path: '/',
+        expires: -1, httpOnly: false, secure: false, sameSite: 'Lax',
+      }],
+      origins: [],
+    }));
+    const s = await spawnServer({ TAXME_STATE: state });
+    assert.equal((await s.call('taxme_status')).data.status, 'ok');
+    const profile = join(s.scratch, 'profile');
+    const onProfile = () => spawnSync('pgrep', ['-f', profile], { encoding: 'utf8' }).stdout.trim();
+    assert.notEqual(onProfile(), '', 'the browser should be running before it is killed');
+    // Killed, not closed: nothing gets to tidy up, as in a crash.
+    spawnSync('pkill', ['-9', '-f', profile]);
+    for (let i = 0; i < 100 && onProfile() !== ''; i++) await new Promise(r => { setTimeout(r, 100); });
+    assert.equal(onProfile(), '', 'the browser could not be killed, so nothing was tested');
+    await new Promise(r => { setTimeout(r, 1000); });   // let the server notice
+    for (const n of ['first', 'second']) {
+      const again = await s.call('taxme_status');
+      assert.equal(again.data.status, 'ok', `the ${n} call after the browser went: ${again.raw.slice(0, 200)}`);
+    }
+    assert.notEqual(onProfile(), '', 'no browser was started again');
+  });
+});
+
 describe('a profile another browser is holding', () => {
   test('clears the stale lock and starts anyway', SLOW, async () => {
     await human(false);
