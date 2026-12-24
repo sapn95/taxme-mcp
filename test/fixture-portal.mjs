@@ -199,13 +199,18 @@ const einkuenfte = saved => `
 // default, because that is the shape in which a second click can be pressed at
 // all — and a page that says "wurde eingereicht" before anything is clicked is
 // exactly the page on which a refused click was read as a successful one.
-const abschluss = (done, year, withButton) => `
+// `asButton` writes the submit control as a <button>. The portal's markup for
+// it is not known to this fixture, and a lookup that leaves <input> out (the
+// menu navigation) can still find a <button> or a link by its text.
+const abschluss = (done, year, withButton, asButton = false) => `
 <!-- No "TaxMe 2025 >" breadcrumb here, so the fallback breadcrumb is used. -->
 <div class="hint">Sie befinden sich derzeit im Abschluss der Steuererklärung ${year}.</div>
 <form method="post" action="${EDIT}?year=${year}&amp;s=abschluss">
   <input type="hidden" name="javax.faces.ViewState" id="javax.faces.ViewState" value="${VIEWSTATE}">
   <input type="button" id="form:abschluss:vorschau" value="Vorschau">
-  ${withButton ? '<input type="submit" name="b" id="form:abschluss:einreichen" value="Steuererklärung einreichen">' : ''}
+  ${withButton ? (asButton
+    ? '<button type="submit" name="b" id="form:abschluss:einreichen" value="Steuererklärung einreichen">Steuererklärung einreichen</button>'
+    : '<input type="submit" name="b" id="form:abschluss:einreichen" value="Steuererklärung einreichen">') : ''}
 </form>
 ${done ? '<div class="msg">Ihre Steuererklärung wurde eingereicht.</div>' : ''}`;
 
@@ -231,6 +236,7 @@ export function start() {
     abschlussBlocked: false, // the portal will not open Abschluss and keeps you where you were
     ergebnisseBlocked: false, // …and the same refusal for Ergebnisse
     submittedKeepsButton: true, // an already-submitted return still offers the einreichen button
+    submitIsButton: false, // the einreichen control is a <button> with its label as text, not an <input>
     statementBroken: false, // the Kontoauszug link answers 200 with something that is not one
     casesBroken: false,     // …and the same for the case list, which parses to no returns at all
     casesUnparsable: false, // a case list whose rows carry the year somewhere else
@@ -497,7 +503,7 @@ export function start() {
       const bodyFor = {
         personalien: personalien(),
         einkuenfte: einkuenfte(btn && btn.startsWith('Speichern')),
-        abschluss: abschluss(state.submitted.length > 0, year, !state.submitted.length || state.submittedKeepsButton),
+        abschluss: abschluss(state.submitted.length > 0, year, !state.submitted.length || state.submittedKeepsButton, state.submitIsButton),
         // The prose sits BETWEEN the navigation and the results panel on
         // purpose. "Ergebnisse" is a menu entry too, and a slice taken from
         // the first occurrence spends its whole window on this text and never

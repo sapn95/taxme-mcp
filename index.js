@@ -952,10 +952,47 @@ async function byText(p, label, withInputs = false) {
   return null;
 }
 
+// The controls that file the return, by the labels taxme_submit_return looks
+// for, in the order it tries them. byText falls back to a substring, so what a
+// lookup for one of these can find is anything that contains it: the pattern
+// is made from the list, and the two cannot drift apart.
+const SUBMIT_LABELS = ['Steuererklärung einreichen', 'Einreichen', 'Definitiv freigeben', 'Freigeben'];
+const SUBMIT_RX = new RegExp(SUBMIT_LABELS.map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+
+// Filing the return is taxme_submit_return's and nobody else's: that is the
+// promise at the top of this file and in the README. It did not hold. Every
+// tool that presses something finds its element through byText, which takes a
+// label, a part of one or an id, and nothing between the lookup and the click
+// knew which control is the irreversible one. taxme_click with "Steuererklärung
+// einreichen" on the Abschluss page filed the return without a confirm, a dry
+// run or a look at whether it was filed already, and so did taxme_download.
+// So the question is asked of the element that was found, not of the words it
+// was asked for by: an id or half a word resolves to the same button. An
+// element that cannot be read is not pressed either, because a read that
+// failed is not a button that said it was harmless.
+async function refuseSubmitControl(el) {
+  const said = await el.evaluate(e => {
+    const words = x => typeof x === 'string' && x.trim();
+    const text = [e.value, e.innerText || e.textContent].filter(words);
+    // An image button has neither a value nor a text. What it shows a person
+    // is its alt or its title, and those are only read for such a button: the
+    // tooltip of a save button may well mention filing.
+    const shown = text.length ? text : [e.alt, e.title, e.getAttribute('aria-label')];
+    return [...shown, e.id, e.getAttribute('name')].filter(words);
+  }).catch(() => null);
+  if (!said) throw new Error('das Element liess sich nicht lesen — es wurde nichts geklickt');
+  // Read the way a person reads it: a soft hyphen or a non-breaking space in
+  // the label must not hide the word.
+  const plain = t => t.normalize('NFKC').replace(/[\u00ad\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const hit = said.map(plain).find(t => SUBMIT_RX.test(t));
+  if (hit) throw new Error(`"${hit.slice(0, 80)}" reicht die Steuererklärung ein. Das macht nur taxme_submit_return mit confirm:true — es wurde nichts geklickt`);
+}
+
 async function clickByText(p, label) {
   const before = p.url();
   const el = await byText(p, label, true);
   if (!el) throw new Error(`kein klickbares Element "${label}"`);
+  await refuseSubmitControl(el);
   // What the button says, read before the click takes the page away. The reply
   // used to echo the label the caller had sent, and the last resort above is a
   // substring match: on a page whose only save button reads "Speichern und
@@ -1077,6 +1114,9 @@ async function downloadPdf(p, el, path) {
   // The body is read at once: once the browser hands a response over to the
   // download manager it can no longer be read back.
   const onResp = r => { if (/pdf/i.test(r.headers()['content-type'] || '')) pdfs.push(r.body().catch(() => null)); };
+  // Both ways into this function, the current page and a row of the case
+  // list, take the label from the caller: see refuseSubmitControl.
+  await refuseSubmitControl(el);
   p.on('download', onDl); c.on('page', onPage); c.on('response', onResp);
   try {
     await el.click({ timeout: 10000 });
@@ -1371,6 +1411,9 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
       // that was clicked, so it is the entry the landing has to be measured
       // against. Same reason taxme_click stopped echoing the label it was given.
       const wanted = (await el.evaluate(e => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim()).catch(() => '')) || String(args.name);
+      // The lookup is not limited to the menu: any link or button on the page
+      // answers to its name, the one that files the return included.
+      await refuseSubmitControl(el);
       await el.click({ timeout: 10000 });
       await pause(p, 5000); await p.waitForLoadState('domcontentloaded').catch(() => {});
       await saveState();
@@ -1705,7 +1748,7 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
       // about the page — for the dry run too, which exists to show what would
       // be pressed and can only do that once it knows.
       let submit = null, wanted = null;
-      for (const label of ['Steuererklärung einreichen', 'Einreichen', 'Definitiv freigeben', 'Freigeben']) {
+      for (const label of SUBMIT_LABELS) {
         const b = await byText(p, label, true);
         if (b) { submit = b; wanted = label; break; }
       }
