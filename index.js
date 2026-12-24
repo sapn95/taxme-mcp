@@ -967,9 +967,12 @@ const SUBMIT_RX = new RegExp(SUBMIT_LABELS.map(l => l.replace(/[.*+?^${}()|[\]\\
 // einreichen" on the Abschluss page filed the return without a confirm, a dry
 // run or a look at whether it was filed already, and so did taxme_download.
 // So the question is asked of the element that was found, not of the words it
-// was asked for by: an id or half a word resolves to the same button. An
-// element that cannot be read is not pressed either, because a read that
-// failed is not a button that said it was harmless.
+// was asked for by: an id or half a word resolves to the same button. What is
+// read is what taxme_submit_return goes by, the words on the control. Its id
+// is not: a form may well be named after the page it is on, and every button
+// in it would then be out of reach. An element that cannot be read is not
+// pressed either, because a read that failed is not a button that said it was
+// harmless.
 async function refuseSubmitControl(el) {
   const said = await el.evaluate(e => {
     const words = x => typeof x === 'string' && x.trim();
@@ -977,15 +980,17 @@ async function refuseSubmitControl(el) {
     // An image button has neither a value nor a text. What it shows a person
     // is its alt or its title, and those are only read for such a button: the
     // tooltip of a save button may well mention filing.
-    const shown = text.length ? text : [e.alt, e.title, e.getAttribute('aria-label')];
-    return [...shown, e.id, e.getAttribute('name')].filter(words);
+    return text.length ? text : [e.alt, e.title, e.getAttribute('aria-label')].filter(words);
   }).catch(() => null);
   if (!said) throw new Error('das Element liess sich nicht lesen — es wurde nichts geklickt');
   // Read the way a person reads it: a soft hyphen or a non-breaking space in
   // the label must not hide the word.
   const plain = t => t.normalize('NFKC').replace(/[\u00ad\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
   const hit = said.map(plain).find(t => SUBMIT_RX.test(t));
-  if (hit) throw new Error(`"${hit.slice(0, 80)}" reicht die Steuererklärung ein. Das macht nur taxme_submit_return mit confirm:true — es wurde nichts geklickt`);
+  // Said as what is known. The match is on words, so a control that files
+  // nothing can be caught by it, and the answer must not tell a model that it
+  // has found the submit button and how to confirm it.
+  if (hit) throw new Error(`"${hit.slice(0, 80)}" sieht nach dem Knopf aus, der die Steuererklärung einreicht, und wird hier nicht geklickt. Einreichen geht nur über taxme_submit_return — es wurde nichts geklickt`);
 }
 
 async function clickByText(p, label) {
@@ -1320,6 +1325,9 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
       // never was; the tab is, and everything below already interrogates it —
       // no popup leaves `ep` as the case list, where the menu and year checks
       // refuse it in their own words.
+      // The year is the caller's text too, and it is part of the name the
+      // link was looked up by: see refuseSubmitControl.
+      await refuseSubmitControl(link);
       const [popup] = await Promise.all([ c.waitForEvent('page', { timeout: 15000 }).catch(() => null), link.click().catch(() => {}) ]);
       const ep = popup || main;
       await ep.waitForLoadState('domcontentloaded'); await pause(ep, 7000);
