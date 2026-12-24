@@ -155,7 +155,7 @@ describe('a browser that goes away', () => {
     // crashes, is quit, or the login window is closed. The server held on to
     // the dead browser and answered every later call with Playwright's "has
     // been closed" until somebody restarted it.
-    human(false);   // nobody is there to log in again: the session has to come from the file
+    await human(false);   // nobody is there to log in again: the session has to come from the file
     const state = join(scratch, 'state-gone.json');
     writeFileSync(state, JSON.stringify({
       cookies: [{
@@ -173,11 +173,18 @@ describe('a browser that goes away', () => {
     spawnSync('pkill', ['-9', '-f', profile]);
     for (let i = 0; i < 100 && onProfile() !== ''; i++) await new Promise(r => { setTimeout(r, 100); });
     assert.equal(onProfile(), '', 'the browser could not be killed, so nothing was tested');
-    await new Promise(r => { setTimeout(r, 1000); });   // let the server notice
-    for (const n of ['first', 'second']) {
-      const again = await s.call('taxme_status');
-      assert.equal(again.data.status, 'ok', `the ${n} call after the browser went: ${again.raw.slice(0, 200)}`);
+    // The server learns that its browser has gone when the pipe to it closes,
+    // which is a moment after the process table says so, and how long that
+    // moment is depends on the machine. So it is asked until it answers, for
+    // ten seconds at most, and then once more: a restart has to last.
+    let again;
+    for (const until = Date.now() + 10000; ;) {
+      again = await s.call('taxme_status');
+      if (again.data.status === 'ok' || Date.now() > until) break;
+      await new Promise(r => { setTimeout(r, 250); });
     }
+    assert.equal(again.data.status, 'ok', `after the browser went: ${again.raw.slice(0, 200)}`);
+    assert.equal((await s.call('taxme_status')).data.status, 'ok', 'the call after the restart');
     assert.notEqual(onProfile(), '', 'no browser was started again');
   });
 });
