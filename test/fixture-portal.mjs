@@ -235,7 +235,7 @@ export function start() {
     rejectSubmit: false, // the portal takes the click and refuses the return
     editLoggedOut: false, // the case list still works, the edit view bounces to AGOV
     editBroken: false,  // the edit view answers 200 with something that is not a return
-    unusable: false,    // the edit view has a link nothing can click and a box that refuses 1'250
+    unusable: false,    // the edit view has a link nothing can click, a box that refuses 1'250 and an id used twice
     forceYear: null,    // the portal opens a different case than the link asked for
     statementInline: false, // a statement whose years are inside the rows, not above them
     landOn: null,       // the section a reopened return comes up on when the link names none
@@ -573,10 +573,12 @@ export function start() {
       // The Abschluss page deliberately has no "TaxMe ... >" breadcrumb.
       const crumb = s === 'abschluss' ? '' : `<div id="crumb">TaxMe ${year} > ${state.crumbLabel || SECTIONS.find(x => x[0] === s)?.[1] || 'Übersicht'}</div>`;
       // A transparent layer takes every click meant for the link, whose address
-      // carries the session the way a JSF portal writes it.
+      // carries the session the way a JSF portal writes it. And two boxes share
+      // an id, as happens when a dialog repeats a row.
       const unusable = state.unusable ? `
         <a href="/tmo/merkblatt;jsessionid=${IN_ADDRESS}?state=${IN_ADDRESS}">Merkblatt</a>
         <input type="number" id="form:anzahl" data-token="${IN_ADDRESS}">
+        ${`<input type="text" id="form:doppelt" title="/tmo/x;jsessionid=${IN_ADDRESS}?code=${IN_ADDRESS}">`.repeat(2)}
         <div style="position:fixed;inset:0;z-index:9"></div>` : '';
       return html(shell(`TaxMe ${year}`, `${crumb}${menu(year)}<div id="content">${blocked}${bodyFor}</div>${unusable}`));
     }

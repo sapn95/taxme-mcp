@@ -870,16 +870,22 @@ describe('clicking', () => {
   test('a click or a fill that fails says why, and quotes nothing of the page', SLOW, async () => {
     // Playwright writes below the first line of such an error what it tried,
     // and quotes the element: the address of the link, every attribute of the
-    // box. That went into the answer whole. The reason is in there as well, and
-    // it is the one part a caller can act on.
+    // box, and both boxes where an id is used twice. That went into the answer
+    // whole. The reason is in there as well, and it is the one part a caller
+    // can act on.
     await portal.control({ unusable: true });
     try {
       await srv.call('taxme_open_return', { year: 2025 });
       // A number box takes 1250 and refuses the Swiss way of writing it.
-      const fill = await srv.call('taxme_fill', { values: [{ target: 'form:anzahl', value: "1'250" }] });
-      const [box] = fill.data.results;
+      const fill = await srv.call('taxme_fill', { values: [
+        { target: 'form:anzahl', value: "1'250" },
+        { target: 'form:doppelt', value: 'x' },
+      ] });
+      const [box, twice] = fill.data.results;
       assert.equal(box.ok, false, JSON.stringify(box));
       assert.match(box.error, /^locator\.fill: [^\n]+$/, JSON.stringify(box));
+      assert.equal(twice.ok, false, JSON.stringify(twice));
+      assert.match(twice.error, /^locator\.fill: [^\n]*resolved to 2 elements[^\n]*$/, JSON.stringify(twice));
       const click = await srv.call('taxme_click', { label: 'Merkblatt' });
       assert.equal(click.isError, true, click.raw);
       assert.match(click.raw, /^ERROR: locator\.click: Timeout [^\n]+ \(intercepts pointer events\)$/, click.raw);
