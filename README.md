@@ -38,8 +38,12 @@ is an interactive browser flow you have to complete yourself. So this server
 drives the real portal with [Playwright](https://playwright.dev) browser
 automation. Two consequences:
 
-- **You log in once, in a visible browser window** (`taxme_login`). Everything
-  after that runs headless against the session you established.
+- **You log in once, in a visible browser window** (`taxme_login`). The other
+  tools go on in that window until you close it; without one they run headless
+  against the session you established. Closing it does not stop the server: the
+  next call starts a browser again with the saved session, and only the return
+  has to be opened again (`taxme_open_return`). To stop the server, stop it in
+  your MCP client.
 - **It is inherently fragile.** Portal releases can change page structure and
   break selectors; the server uses text/URL-based selectors with fallbacks, but
   expect occasional breakage after a TaxMe update.
