@@ -63,6 +63,70 @@ describe('the submit gate', () => {
     rmSync(data.screenshot, { force: true });
   });
 
+  test('no other tool presses the submit button, whatever it is asked for by', SLOW, async () => {
+    // The gate above is on taxme_submit_return. The button it guards is an
+    // ordinary control on the Abschluss page, and the tools that press
+    // controls find them by label, by a part of a label or by id: asked for
+    // "Steuererklärung einreichen", taxme_click filed the return with no
+    // confirm and no dry run, and taxme_download did the same on its way to a
+    // printout that never came.
+    const target = join(scratch, 'not-a-printout.pdf');
+    const notFiled = () => assert.deepEqual(
+      [portal.state.submitted, portal.state.clicks.filter(c => /einreichen/i.test(c))], [[], []],
+      'the portal received a click on the submit button');
+    const opened = await call('taxme_goto_section', { name: 'Abschluss' });
+    assert.ok(!opened.isError, `the Abschluss page did not open: ${opened.raw}`);
+    for (const label of ['Steuererklärung einreichen', 'form:abschluss:einreichen', 'einreichen', 'erklärung einreichen']) {
+      for (const [tool, args] of [['taxme_click', { label }], ['taxme_download', { label, path: target }]]) {
+        const r = await call(tool, args);
+        assert.ok(r.isError, `${tool} "${label}" was not refused: ${r.raw}`);
+        assert.match(r.raw, /taxme_submit_return/, `${tool} "${label}" does not say where filing is done: ${r.raw}`);
+        notFiled();
+      }
+    }
+    assert.ok(!existsSync(target), 'nothing was saved either');
+    // A control on the same page that files nothing is still pressed, though
+    // its id has the word in it: what decides is what the control says.
+    const preview = await call('taxme_click', { label: 'Vorschau' });
+    assert.equal(preview.data.clicked, 'Vorschau', preview.raw);
+
+    // The menu navigation looks among links and buttons only, so it could not
+    // reach an <input>. A portal that writes the control as a <button> is
+    // within its reach, and it gets the same answer.
+    portal.state.submitIsButton = true;
+    try {
+      await call('taxme_goto_section', { name: 'Abschluss' });
+      for (const name of ['Steuererklärung einreichen', 'einreichen']) {
+        const r = await call('taxme_goto_section', { name });
+        assert.ok(r.isError, `taxme_goto_section "${name}" was not refused: ${r.raw}`);
+        assert.match(r.raw, /taxme_submit_return/, r.raw);
+        notFiled();
+      }
+      const r = await call('taxme_click', { label: 'Steuererklärung einreichen' });
+      assert.ok(r.isError, `taxme_click was not refused on a <button>: ${r.raw}`);
+      notFiled();
+    } finally {
+      portal.state.submitIsButton = false;
+      await call('taxme_goto_section', { name: 'Abschluss' });
+    }
+    // The year of taxme_open_return is the caller's text as well, and part of
+    // the name the link on the case list is looked up by.
+    portal.state.casesOfferSubmit = true;
+    try {
+      const r = await call('taxme_open_return', { year: 'einreichen' });
+      assert.ok(r.isError, `taxme_open_return was not refused: ${r.raw}`);
+      assert.match(r.raw, /taxme_submit_return/, r.raw);
+      notFiled();
+    } finally {
+      portal.state.casesOfferSubmit = false;
+    }
+    // And the one tool that may press it still finds it.
+    const dry = await call('taxme_submit_return');
+    assert.equal(dry.data.would_click, 'Steuererklärung einreichen', dry.raw);
+    assert.deepEqual(portal.state.submitted, []);
+    rmSync(dry.data.screenshot, { force: true });
+  });
+
   test('confirm:false is a refusal, not a formality', SLOW, async () => {
     const { data } = await call('taxme_submit_return', { confirm: false });
     assert.equal(data.dry_run, true);
