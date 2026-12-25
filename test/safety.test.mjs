@@ -85,7 +85,8 @@ describe('the submit gate', () => {
       }
     }
     assert.ok(!existsSync(target), 'nothing was saved either');
-    // A control on the same page that files nothing is still pressed.
+    // A control on the same page that files nothing is still pressed, though
+    // its id has the word in it: what decides is what the control says.
     const preview = await call('taxme_click', { label: 'Vorschau' });
     assert.equal(preview.data.clicked, 'Vorschau', preview.raw);
 
@@ -107,6 +108,17 @@ describe('the submit gate', () => {
     } finally {
       portal.state.submitIsButton = false;
       await call('taxme_goto_section', { name: 'Abschluss' });
+    }
+    // The year of taxme_open_return is the caller's text as well, and part of
+    // the name the link on the case list is looked up by.
+    portal.state.casesOfferSubmit = true;
+    try {
+      const r = await call('taxme_open_return', { year: 'einreichen' });
+      assert.ok(r.isError, `taxme_open_return was not refused: ${r.raw}`);
+      assert.match(r.raw, /taxme_submit_return/, r.raw);
+      notFiled();
+    } finally {
+      portal.state.casesOfferSubmit = false;
     }
     // And the one tool that may press it still finds it.
     const dry = await call('taxme_submit_return');

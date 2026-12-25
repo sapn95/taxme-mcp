@@ -1312,6 +1312,9 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
           ? { error: `Steuererklärung ${args.year} nicht gefunden`, returns: listed.returns }
           : { status: listed.status, error: `Steuererklärung ${args.year} liess sich nicht öffnen: ${listed.error || 'die Fallübersicht war nicht lesbar'}` });
       }
+      // The year is the caller's text too, and it is part of the name the
+      // link was looked up by: see refuseSubmitControl.
+      await refuseSubmitControl(link);
       // Both sides swallowed, not just the wait. Promise.all rejects the
       // moment EITHER side does, and the click is the side that fails for
       // reasons which have nothing to do with the tab: Playwright waits for the
@@ -1325,9 +1328,6 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
       // never was; the tab is, and everything below already interrogates it —
       // no popup leaves `ep` as the case list, where the menu and year checks
       // refuse it in their own words.
-      // The year is the caller's text too, and it is part of the name the
-      // link was looked up by: see refuseSubmitControl.
-      await refuseSubmitControl(link);
       const [popup] = await Promise.all([ c.waitForEvent('page', { timeout: 15000 }).catch(() => null), link.click().catch(() => {}) ]);
       const ep = popup || main;
       await ep.waitForLoadState('domcontentloaded'); await pause(ep, 7000);

@@ -365,9 +365,9 @@ value that looks like consent but is not the boolean (`"true"`, `1`, `"yes"`,
 `["true"]`), and asserts each time that the fixture received nothing. The last
 test in that file confirms with `confirm:true` and checks that a submission
 *does* arrive — otherwise the six tests above it would prove nothing. The same
-file asks `taxme_click`, `taxme_download` and `taxme_goto_section` for the
-submit button by its label, a part of it and its id, and asserts that the
-fixture received no click on it.
+file asks the four tools that press a control by name for the submit button, by
+its label, by a part of it and, where the tool takes one, by its id, and asserts
+that the fixture received no click on it.
 
 The smoke test completes the MCP handshake over stdio and asserts the things that
 have actually broken here — a server version drifting from package.json, a tool
