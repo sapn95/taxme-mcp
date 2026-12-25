@@ -551,7 +551,7 @@ function safeUrl(u) {
 // so that is told up to the library's own log. And why an element could not be
 // used is something a caller can act on: it is looked for in the library's
 // fixed words, so nothing of the page comes along with it.
-const WHY = /element is (?:not (?:visible|enabled|stable|editable)|outside of the viewport|inert)|intercepts pointer events/g;
+const WHY = /element is (?:not (?:visible|enabled|stable|editable)|outside of the viewport|inert)|intercepts pointer events|option being selected is not enabled|did not find some options/g;
 function said(e) {
   const text = String(e?.message || e).trim();
   const [words] = text.split(/^browserType\./.test(text) ? /\r?\nCall log:/ : /\r?\n/);
