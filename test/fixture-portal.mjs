@@ -28,10 +28,12 @@
 // an ephemeral port.
 import { createServer } from 'node:http';
 
-// Stand-ins for the two secrets a real session carries. The suite asserts that
-// neither ever reaches a tool result or stderr.
+// Stand-ins for the secrets a real session carries. The suite asserts that none
+// of them ever reaches a tool result or stderr. The third stands for what an
+// address can carry: the code and the state of a login step, a ;jsessionid=.
 export const SESSION = 'sess-do-not-leak-3f9c';
 export const VIEWSTATE = 'viewstate-do-not-leak-9a71';
+export const IN_ADDRESS = 'address-do-not-leak-5d20';
 
 const CASES = '/taxme-npo/facelets/caseSelection.jsf';
 const STATEMENT = '/taxme-bezug/gui/kontoauszug/forderungen';
@@ -228,9 +230,12 @@ export function start() {
     events: [],         // change events fired by the form widgets
     anonymous: false,   // 200 OK, but "Angemeldet als: Benutzer"
     autoLogin: false,   // the AGOV page completes by itself (stands in for the human)
+    endlessLogin: false, // the login goes from step to step, and nobody finishes it
+    loginSteps: 0,      // how many of those steps the window has been on
     rejectSubmit: false, // the portal takes the click and refuses the return
     editLoggedOut: false, // the case list still works, the edit view bounces to AGOV
     editBroken: false,  // the edit view answers 200 with something that is not a return
+    unusable: false,    // the edit view has a link nothing can click and a box that refuses 1'250
     forceYear: null,    // the portal opens a different case than the link asked for
     statementInline: false, // a statement whose years are inside the rows, not above them
     landOn: null,       // the section a reopened return comes up on when the link names none
@@ -273,6 +278,9 @@ export function start() {
       res.end(s);
     };
     const redirect = (to, headers = {}) => { res.writeHead(302, { Location: to, ...headers }); res.end(); };
+    // A login step as an address: all of it is good for one use, or for as long
+    // as the login lasts.
+    const loginStep = () => `/agov/step;jsessionid=${IN_ADDRESS}?code=${IN_ADDRESS}&state=${IN_ADDRESS}`;
 
     if (u.pathname === '/__control') {
       Object.assign(state, JSON.parse(u.searchParams.get('set') || '{}'));
@@ -285,7 +293,13 @@ export function start() {
     }
     // AGOV/SwissID stands in for the identity provider. `auto=1` means the human
     // completes it; without it the page just sits there, as it does in reality.
+    if (u.pathname.startsWith('/agov/step')) {
+      state.loginSteps++;
+      return html(shell('AGOV Login', '<h1>AGOV Anmeldung</h1>'
+        + `<script>setTimeout(() => { location.href = ${JSON.stringify(loginStep())}; }, 300);</script>`));
+    }
     if (u.pathname === '/agov/login') {
+      if (state.endlessLogin) return redirect(loginStep());
       // The real login page carries a password box, and the field reader is a
       // generic tool an agent may call on any page — including this one.
       return html(shell('AGOV Login', `<h1>AGOV Anmeldung</h1>
@@ -558,7 +572,13 @@ export function start() {
 
       // The Abschluss page deliberately has no "TaxMe ... >" breadcrumb.
       const crumb = s === 'abschluss' ? '' : `<div id="crumb">TaxMe ${year} > ${state.crumbLabel || SECTIONS.find(x => x[0] === s)?.[1] || 'Übersicht'}</div>`;
-      return html(shell(`TaxMe ${year}`, `${crumb}${menu(year)}<div id="content">${blocked}${bodyFor}</div>`));
+      // A transparent layer takes every click meant for the link, whose address
+      // carries the session the way a JSF portal writes it.
+      const unusable = state.unusable ? `
+        <a href="/tmo/merkblatt;jsessionid=${IN_ADDRESS}?state=${IN_ADDRESS}">Merkblatt</a>
+        <input type="number" id="form:anzahl" data-token="${IN_ADDRESS}">
+        <div style="position:fixed;inset:0;z-index:9"></div>` : '';
+      return html(shell(`TaxMe ${year}`, `${crumb}${menu(year)}<div id="content">${blocked}${bodyFor}</div>${unusable}`));
     }
 
     return html(shell('Fehler', '<h1>Seite nicht gefunden</h1>'), 404);
@@ -574,7 +594,7 @@ export function start() {
     srv.listen(0, '127.0.0.1', () => {
       const base = `http://127.0.0.1:${srv.address().port}`;
       resolve({
-        base, state, SESSION, VIEWSTATE,
+        base, state, SESSION, VIEWSTATE, IN_ADDRESS,
         // Flip fixture behaviour from a test without restarting anything.
         control: set => fetch(`${base}/__control?set=${encodeURIComponent(JSON.stringify(set))}`).then(r => r.json()),
         close: () => new Promise(done => { srv.close(done); }),

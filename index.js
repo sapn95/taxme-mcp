@@ -536,6 +536,26 @@ function safeUrl(u) {
   } catch { return '(unparsable url)'; }
 }
 
+// What an error says, as far as it may go into an answer. Below its own words
+// Playwright writes a log of what the browser went through. A wait lists every
+// address the window was on, and a login window that is closed half way is an
+// ordinary end of a wait: the answer then carried the code, the state and the
+// session id of each step, which is what safeUrl keeps out of a snapshot. A
+// click that does not go through quotes the element it found, its link
+// included. So the log stays out, and an address in the words that remain goes
+// through safeUrl like any other.
+//
+// One thing in the log is worth telling, because a caller can act on it: why
+// the element could not be used. It is looked for in the library's own fixed
+// words, so nothing of the page comes along with it.
+const LOG = /\r?\n(?:Call log:|=+ logs =+)\r?\n/;
+const WHY = /element is (?:not (?:visible|enabled|stable|editable)|outside of the viewport|inert)|intercepts pointer events/g;
+function said(e) {
+  const [words, log = ''] = String(e?.message || e).split(LOG);
+  const why = log.match(WHY)?.at(-1);
+  return words.trim().replace(/https?:\/\/[^\s"'<>]+/g, u => safeUrl(u)) + (why ? ` (${why})` : '');
+}
+
 async function snapshot(p, wantShot) {
   const crumb = await p.evaluate(() => {
     // Only content elements: `*` also matches <html>, which has two children
@@ -1498,7 +1518,7 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
         // are already changed in the portal, and losing that report is worse
         // than the failure itself.
         try { results.push(await fillOne(p, v.target, v.value)); }
-        catch (e) { results.push({ target: v.target, ok: false, error: e.message || String(e) }); }
+        catch (e) { results.push({ target: v.target, ok: false, error: said(e) }); }
         await pause(p, 600);
       }
       await saveState();
@@ -1912,7 +1932,7 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
     }
     return text({ error: `unknown tool ${name}` });
   } catch (e) {
-    return { content: [{ type: 'text', text: 'ERROR: ' + (e.message || String(e)) }], isError: true };
+    return { content: [{ type: 'text', text: 'ERROR: ' + said(e) }], isError: true };
   } finally {
     // Whatever happened, the next caller gets its turn.
     release();

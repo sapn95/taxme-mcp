@@ -867,6 +867,29 @@ describe('clicking', () => {
     assert.deepEqual(portal.state.clicks.slice(mid), [], 'a dialog on any other button is still dismissed');
   });
 
+  test('a click or a fill that fails says why, and quotes nothing of the page', SLOW, async () => {
+    // Playwright writes below the first line of such an error what it tried,
+    // and quotes the element: the address of the link, every attribute of the
+    // box. That went into the answer whole. The reason is in there as well, and
+    // it is the one part a caller can act on.
+    await portal.control({ unusable: true });
+    try {
+      await srv.call('taxme_open_return', { year: 2025 });
+      // A number box takes 1250 and refuses the Swiss way of writing it.
+      const fill = await srv.call('taxme_fill', { values: [{ target: 'form:anzahl', value: "1'250" }] });
+      const [box] = fill.data.results;
+      assert.equal(box.ok, false, JSON.stringify(box));
+      assert.match(box.error, /^locator\.fill: [^\n]+$/, JSON.stringify(box));
+      const click = await srv.call('taxme_click', { label: 'Merkblatt' });
+      assert.equal(click.isError, true, click.raw);
+      assert.match(click.raw, /^ERROR: locator\.click: Timeout [^\n]+ \(intercepts pointer events\)$/, click.raw);
+      assert.ok(!(fill.raw + click.raw).includes(portal.IN_ADDRESS), 'something of the page is in the answer');
+    } finally {
+      await portal.control({ unusable: false });
+      await srv.call('taxme_open_return', { year: 2025 });
+    }
+  });
+
   test('a label nothing matches is an error, not a random click', SLOW, async () => {
     const before = portal.state.clicks.length;
     const { raw, isError } = await srv.call('taxme_click', { label: 'Alles löschen' });
