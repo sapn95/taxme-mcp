@@ -105,6 +105,18 @@ describe('browser preference', () => {
     assert.match(raw, /TAXME_BROWSER="\/nonexistent\/browser" not found/);
   });
 
+  test('a browser that does not start is explained in its own words', async () => {
+    // The first line only says that the browser has gone. What it said on its
+    // way out is below that, and it is the part somebody can do something
+    // about. Node stands in for a browser here: it refuses the first switch.
+    const srv = await spawnServer({ TAXME_BROWSER: process.execPath });
+    const { raw, isError } = await srv.call('taxme_status');
+    assert.ok(isError, raw);
+    assert.match(raw, /^ERROR: browserType\.launchPersistentContext: /, raw);
+    assert.match(raw, /bad option/, raw);
+    assert.ok(!raw.includes('Call log:'), raw);
+  });
+
   test('a shorthand resolves to the known application path', async () => {
     // Whichever of the four is not installed here — on a stock CI runner that
     // is all of them, on this machine at least one.

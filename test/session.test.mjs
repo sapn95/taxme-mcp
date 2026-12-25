@@ -130,6 +130,43 @@ describe('what counts as a completed login', () => {
   });
 });
 
+describe('a login nobody finishes', () => {
+  test('a login window that is closed is reported without the addresses it went through', SLOW, async () => {
+    // Closing the window is how a person gives up, and it ends the wait in an
+    // error. Playwright lists below it every address the window was on during
+    // the wait, and the step of a login carries its code, its state and a
+    // session id there.
+    await human(false);
+    await portal.control({ endlessLogin: true });
+    const s = await spawnServer({});
+    try {
+      const answer = s.call('taxme_login');
+      // Several steps, so that some of them fall into the wait.
+      for (const until = Date.now() + 60000; portal.state.loginSteps < 8 && Date.now() < until;) {
+        await new Promise(r => { setTimeout(r, 100); });
+      }
+      assert.ok(portal.state.loginSteps >= 8, 'the login window did not get anywhere, so nothing was tested');
+      spawnSync('pkill', ['-9', '-f', join(s.scratch, 'profile')]);
+      const { raw, isError } = await answer;
+      assert.ok(isError, raw);
+      assert.match(raw, /^ERROR: page\.\w+: [^\n]+$/, 'one line that says what ended');
+      assert.ok(!raw.includes(portal.IN_ADDRESS), 'a value out of the address of a login step is in the answer');
+    } finally {
+      await portal.control({ endlessLogin: false });
+    }
+  });
+
+  test('an address in an error is cut the way a snapshot cuts one', SLOW, async () => {
+    // A browser that cannot get to a page names the address it was given, and
+    // it does so in the first line, where no log has to be left out.
+    const s = await spawnServer({ TAXME_BASE_URL: `http://example:${portal.IN_ADDRESS}@127.0.0.1:1` });
+    const { raw, isError } = await s.call('taxme_status');
+    assert.ok(isError, raw);
+    assert.match(raw, /^ERROR: page\.goto: [^\n]+ http:\/\/127\.0\.0\.1:1\/taxme-npo\/[^\n]+$/, raw);
+    assert.ok(!raw.includes(portal.IN_ADDRESS), 'what the address was given to log in with is in the answer');
+  });
+});
+
 describe('a client that disconnects', () => {
   test('takes the server and its browser down with it', SLOW, async () => {
     human(false);

@@ -536,6 +536,29 @@ function safeUrl(u) {
   } catch { return '(unparsable url)'; }
 }
 
+// What an error says, as far as it may go into an answer: its first line, with
+// an address in it cut the way safeUrl cuts one. Below that line Playwright
+// writes what the browser went through. A wait lists every address the window
+// was on, and a login window that is closed half way is an ordinary end of a
+// wait: the answer then carried the code, the state and the session id of each
+// step, which is what safeUrl keeps out of a snapshot. A click that does not go
+// through quotes the element it found, its link included, and a name that fits
+// two elements quotes both. So it is one line that passes and not a list of
+// things that are cut, because the next shape of message is not on such a list.
+//
+// Two things below it are worth telling. A browser that does not start says why
+// itself, a missing display for instance: there is no page yet to quote from,
+// so that is told up to the library's own log. And why an element could not be
+// used is something a caller can act on: it is looked for in the library's
+// fixed words, so nothing of the page comes along with it.
+const WHY = /element is (?:not (?:visible|enabled|stable|editable)|outside of the viewport|inert)|intercepts pointer events|option being selected is not enabled|did not find some options/g;
+function said(e) {
+  const text = String(e?.message || e).trim();
+  const [words] = text.split(/^browserType\./.test(text) ? /\r?\nCall log:/ : /\r?\n/);
+  const why = text.slice(words.length).match(WHY)?.at(-1);
+  return words.replace(/https?:\/\/[^\s"'<>]+/g, u => safeUrl(u)) + (why ? ` (${why})` : '');
+}
+
 async function snapshot(p, wantShot) {
   const crumb = await p.evaluate(() => {
     // Only content elements: `*` also matches <html>, which has two children
@@ -1498,7 +1521,7 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
         // are already changed in the portal, and losing that report is worse
         // than the failure itself.
         try { results.push(await fillOne(p, v.target, v.value)); }
-        catch (e) { results.push({ target: v.target, ok: false, error: e.message || String(e) }); }
+        catch (e) { results.push({ target: v.target, ok: false, error: said(e) }); }
         await pause(p, 600);
       }
       await saveState();
@@ -1912,7 +1935,7 @@ server.setRequestHandler(CallToolRequestSchema, async req => {
     }
     return text({ error: `unknown tool ${name}` });
   } catch (e) {
-    return { content: [{ type: 'text', text: 'ERROR: ' + (e.message || String(e)) }], isError: true };
+    return { content: [{ type: 'text', text: 'ERROR: ' + said(e) }], isError: true };
   } finally {
     // Whatever happened, the next caller gets its turn.
     release();
