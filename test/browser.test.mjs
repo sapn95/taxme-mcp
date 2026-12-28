@@ -57,6 +57,15 @@ describe('session detection', () => {
     await portal.control({ anonymous: false });
   });
 
+  test('the BE-Login sign-in page on the portal address is not a session', SLOW, async () => {
+    // 2026-12-28: taxme_status said ok while the browser showed the sign-in
+    // page. It names nobody, which is what a live portal page never does.
+    await portal.control({ signInPage: true });
+    const { data } = await srv.call('taxme_status');
+    await portal.control({ signInPage: false });
+    assert.equal(data.status, 'login_required', 'a page that names no user must not count as a session');
+  });
+
   test('no menu on the page is not a return that has no sections', SLOW, async () => {
     // Nothing has been opened yet, so the browser is on the case list. The menu
     // is on every page of the return and on no other page — three findings here

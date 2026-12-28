@@ -301,6 +301,13 @@ async function ensure(p, url, timeout = 30000) {
   if (looksLikeLogin(u)) return 'login_required';
   const body = await p.innerText('body').catch(() => '');
   if (/Angemeldet als:\s*(Benutzer|\n|$)/.test(body)) return 'login_required';
+  // And a page that names nobody is no session either. The BE-Login sign-in
+  // page is served on the portal's own address with 200, carries no IdP host in
+  // its URL and no "Angemeldet als" at all, so the two checks above let it
+  // through: on 2026-12-28 taxme_status said ok over that very page. Every
+  // portal page of a live session names its user in the header, so a session
+  // is only what names one.
+  if (!/Angemeldet als:[^\S\n]*\S/.test(body)) return 'login_required';
   await saveState();   // confirmed live session — refresh the cached state
   return 'ok';
 }
