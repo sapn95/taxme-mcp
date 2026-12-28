@@ -305,9 +305,11 @@ async function ensure(p, url, timeout = 30000) {
   // page is served on the portal's own address with 200, carries no IdP host in
   // its URL and no "Angemeldet als" at all, so the two checks above let it
   // through: on 2026-12-28 taxme_status said ok over that very page. Every
-  // portal page of a live session names its user in the header, so a session
-  // is only what names one.
-  if (!/Angemeldet als:[^\S\n]*\S/.test(body)) return 'login_required';
+  // portal page of a live session names its user in the header. A page that
+  // names nobody and asks to sign in is the sign-in page; one that names
+  // nobody and asks for nothing (a maintenance page) is left to the reader,
+  // which says the page is not what it expected rather than "log in again".
+  if (!/Angemeldet als:[^\S\n]*\S/.test(body) && /anmeld|login|swissid|agov/i.test(body)) return 'login_required';
   await saveState();   // confirmed live session — refresh the cached state
   return 'ok';
 }

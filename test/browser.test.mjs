@@ -61,8 +61,8 @@ describe('session detection', () => {
     // 2026-12-28: taxme_status said ok while the browser showed the sign-in
     // page. It names nobody, which is what a live portal page never does.
     await portal.control({ signInPage: true });
-    const { data } = await srv.call('taxme_status');
-    await portal.control({ signInPage: false });
+    let data;
+    try { ({ data } = await srv.call('taxme_status')); } finally { await portal.control({ signInPage: false }); }
     assert.equal(data.status, 'login_required', 'a page that names no user must not count as a session');
   });
 
