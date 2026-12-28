@@ -229,6 +229,7 @@ export function start() {
     uploads: [],        // file names the receipts page received
     events: [],         // change events fired by the form widgets
     anonymous: false,   // 200 OK, but "Angemeldet als: Benutzer"
+    signInPage: false,  // 200 OK on the portal's own address, the BE-Login sign-in page, no user named
     autoLogin: false,   // the AGOV page completes by itself (stands in for the human)
     endlessLogin: false, // the login goes from step to step, and nobody finishes it
     loginSteps: 0,      // how many of those steps the window has been on
@@ -321,6 +322,9 @@ export function start() {
     if (u.pathname === CASES) {
       // Logged in as nobody: the portal answers 200 and looks normal.
       if (state.anonymous) return html(shell('TaxMe', '<div id="user">Angemeldet als: Benutzer</div><h1>Fallübersicht</h1>'));
+      // The sign-in page of BE-Login, served here with 200: no IdP host in the
+      // address and no "Angemeldet als" at all.
+      if (state.signInPage) return html(shell('BE-Login', '<h1>BE-Login</h1><p>Melden Sie sich an.</p><button>Anmelden mit AGOV</button>'));
       // 200 OK, a live session, and no case list on the page — the same bad day
       // the Kontoauszug link has in `statementBroken`. There is no table here,
       // so the row parser produces an empty list, and an empty list of returns
